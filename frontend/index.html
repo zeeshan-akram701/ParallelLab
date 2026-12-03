@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ParallelLab | Performance Dashboard</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/static/script.js" defer></script>
+</head>
+
+<body>
+
+<div class="app-container">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">P</div>
+            <div>
+                <h2>ParallelLab</h2>
+                <span>Computing Studio</span>
+            </div>
+        </div>
+
+        <div class="nav-label">WORKSPACE</div>
+
+        <a href="#overview" class="nav-link active">▦ Dashboard</a>
+        <a href="#dataset-section" class="nav-link">▤ Dataset</a>
+        <a href="#operations" class="nav-link">⚡ Algorithms</a>
+        <a href="#performance" class="nav-link">◷ Performance</a>
+
+        <div class="sidebar-bottom">
+            <div class="server-indicator">
+                <span class="status-dot"></span>
+                <div>
+                    <strong>Backend Server</strong>
+                    <small id="server-status">Checking...</small>
+                </div>
+            </div>
+            <p>ParallelLab v1.0</p>
+        </div>
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <p class="eyebrow">DISTRIBUTED COMPUTING PROJECT</p>
+                <h1>Performance Dashboard</h1>
+                <p class="subtitle">
+                    Explore sequential and parallel algorithm performance.
+                </p>
+            </div>
+
+            <div class="system-chip">
+                <span class="status-dot"></span>
+                <span id="system-name">Detecting system...</span>
+            </div>
+        </header>
+
+
+        <!-- OVERVIEW CARDS -->
+        <section class="stats-grid" id="overview">
+
+            <div class="stat-card">
+                <div class="stat-icon purple">▤</div>
+                <p>Dataset Size</p>
+                <h2 id="dataset-count">0</h2>
+                <small>Elements generated</small>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon blue">⚙</div>
+                <p>CPU Cores</p>
+                <h2 id="cpu-cores">--</h2>
+                <small>Logical processors</small>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon green">✓</div>
+                <p>Correctness</p>
+                <h2 id="correctness">--</h2>
+                <small>Algorithm verification</small>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon orange">⚡</div>
+                <p>Active Workers</p>
+                <h2 id="active-workers">0</h2>
+                <small>Parallel processes selected</small>
+            </div>
+
+        </section>
+
+
+        <!-- DATASET SECTION -->
+        <section class="panel" id="dataset-section">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">STEP 01</p>
+                    <h2>Dataset Configuration</h2>
+                    <p>Generate a random dataset for experiments.</p>
+                </div>
+                <span class="section-tag">DATA INPUT</span>
+            </div>
+
+            <div class="control-grid">
+
+                <div class="form-group">
+                    <label for="dataset-size">Dataset Size</label>
+                    <select id="dataset-size">
+                        <option value="10000">10,000 elements</option>
+                        <option value="50000">50,000 elements</option>
+                        <option value="100000">100,000 elements</option>
+                        <option value="500000" selected>500,000 elements</option>
+                        <option value="1000000">1,000,000 elements</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="seed">Random Seed</label>
+                    <input type="number" id="seed" value="42" min="0">
+                </div>
+
+                <div class="form-group button-group">
+                    <label>&nbsp;</label>
+                    <button id="generate-btn" class="primary-btn">
+                        Generate Dataset →
+                    </button>
+                </div>
+
+            </div>
+
+            <div class="dataset-info">
+                <div>
+                    <span>Target value</span>
+                    <strong id="target-value">--</strong>
+                </div>
+                <div>
+                    <span>Minimum value</span>
+                    <strong id="minimum-value">--</strong>
+                </div>
+                <div>
+                    <span>Maximum value</span>
+                    <strong id="maximum-value">--</strong>
+                </div>
+                <div>
+                    <span>Target occurrences</span>
+                    <strong id="target-occurrences">--</strong>
+                </div>
+            </div>
+
+            <div class="preview-heading">
+                <strong>Dataset Preview</strong>
+                <span>First 20 elements</span>
+            </div>
+
+            <div class="data-preview" id="dataset-preview">
+                Generate a dataset to see its values.
+            </div>
+
+        </section>
+
+
+        <!-- ALGORITHM CONTROLS -->
+        <section class="panel" id="operations">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">STEP 02</p>
+                    <h2>Algorithm Execution</h2>
+                    <p>Configure workers and run your experiments.</p>
+                </div>
+                <span class="section-tag">EXECUTION</span>
+            </div>
+
+            <div class="control-grid">
+
+                <div class="form-group">
+                    <label for="workers">Worker Processes</label>
+                    <select id="workers">
+                        <option value="1">1 Worker</option>
+                        <option value="2">2 Workers</option>
+                        <option value="3">3 Workers</option>
+                        <option value="4" selected>4 Workers</option>
+                        <option value="6">6 Workers</option>
+                        <option value="8">8 Workers</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="search-target">Search Target</label>
+                    <input type="number" id="search-target" value="-1">
+                </div>
+
+                <div class="form-group button-group">
+                    <label>&nbsp;</label>
+                    <button id="sort-btn" class="action-btn" disabled>
+                        ↕ Run Sorting
+                    </button>
+                </div>
+
+                <div class="form-group button-group">
+                    <label>&nbsp;</label>
+                    <button id="search-btn" class="secondary-btn" disabled>
+                        ⌕ Run Searching
+                    </button>
+                </div>
+
+            </div>
+
+            <div id="message" class="message">
+                Generate a dataset before running an algorithm.
+            </div>
+
+        </section>
+
+
+        <!-- PERFORMANCE -->
+        <section class="panel" id="performance">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">STEP 03</p>
+                    <h2>Performance Analysis</h2>
+                    <p>Compare actual execution time and efficiency.</p>
+                </div>
+                <span class="section-tag">ANALYTICS</span>
+            </div>
+
+            <div class="metric-grid">
+
+                <div class="metric-card">
+                    <span>Sequential Time</span>
+                    <h2 id="sequential-time">--</h2>
+                    <small>Milliseconds</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Parallel Time</span>
+                    <h2 id="parallel-time">--</h2>
+                    <small>Milliseconds</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Speedup</span>
+                    <h2 id="speedup">--</h2>
+                    <small>Sequential / Parallel</small>
+                </div>
+
+                <div class="metric-card">
+                    <span>Efficiency</span>
+                    <h2 id="efficiency">--</h2>
+                    <small>Percentage</small>
+                </div>
+
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-heading">
+                    <div>
+                        <h3>Execution Time Comparison</h3>
+                        <p>Sequential vs Parallel execution</p>
+                    </div>
+                    <span class="chart-unit">Milliseconds</span>
+                </div>
+
+                <canvas id="performance-chart"></canvas>
+            </div>
+
+        </section>
+
+
+        <!-- RESULTS -->
+        <section class="panel">
+
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">STEP 04</p>
+                    <h2>Execution Results</h2>
+                    <p>Inspect the output returned by the backend.</p>
+                </div>
+            </div>
+
+            <div class="result-grid">
+
+                <div class="result-box">
+                    <h3>Sorting Result</h3>
+                    <p>First 20 sorted elements</p>
+                    <div class="data-preview" id="sort-result">
+                        No sorting performed yet.
+                    </div>
+                </div>
+
+                <div class="result-box">
+                    <h3>Searching Result</h3>
+                    <p>Matching positions in the dataset</p>
+                    <div class="search-summary" id="search-result">
+                        No searching performed yet.
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+        <footer>
+            <p>ParallelLab — Parallel Sorting and Searching System</p>
+            <span>Built with Python, Flask, Multiprocessing & Chart.js</span>
+        </footer>
+
+    </main>
+</div>
+
+</body>
+</html>
