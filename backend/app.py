@@ -1,309 +1,226 @@
-
 from flask import Flask, jsonify, request, send_from_directory
-
 import os
 import platform
+import sys
 import threading
+import time
+
+import psutil
 
 from algorithms import (
     generate_dataset,
     get_dataset_preview,
-    sequential_sort,
-    parallel_sort,
-    sequential_search,
-    parallel_search
+    benchmark_sort,
+    benchmark_search
 )
 
-
-# ==================================
-# FLASK APPLICATION
-# ==================================
-
-app = Flask(
-    __name__,
-    static_folder="../frontend",
-    static_url_path="/static"
-)
-
-
-# ==================================
-# GLOBAL DATASET STORAGE
-# ==================================
+app = Flask(__name__, static_folder="../frontend", static_url_path="/static")
 
 DATASET = []
 SEARCH_TARGET = -1
-
 DATASET_LOCK = threading.Lock()
 
-MAX_DATASET_SIZE = 1_000_000
+MAX_DATASET_SIZE = 2_000_000
+MAX_WORKERS = min(os.cpu_count() or 1, 8)
+DEFAULT_REPETITIONS = 3
 
 
-# ==================================
-# FRONTEND HOME PAGE
-# ==================================
+def error_response(message, status_code=400):
+    return jsonify({"status": "error", "message": message}), status_code
+
+
+def get_dataset_copy():
+    with DATASET_LOCK:
+        return DATASET.copy() if DATASET else None
+
+
+def validate_workers(value):
+    try:
+        workers = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Workers must be a valid integer.")
+    if workers < 1 or workers > MAX_WORKERS:
+        raise ValueError(f"Workers must be between 1 and {MAX_WORKERS}.")
+    return workers
+
+
+def validate_repetitions(value):
+    try:
+        repetitions = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Repetitions must be an integer.")
+    if repetitions < 1 or repetitions > 5:
+        raise ValueError("Repetitions must be between 1 and 5.")
+    return repetitions
+
+
+class ResourceMonitor:
+    """Samples this Flask process and its multiprocessing children."""
+    def __init__(self, interval=0.10):
+        self.interval = interval
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.peak_cpu_percent = 0.0
+        self.peak_memory_mb = 0.0
+        self.samples = 0
+        self.process = psutil.Process(os.getpid())
+
+    def _sample_loop(self):
+        cpu_count = max(psutil.cpu_count(logical=True) or 1, 1)
+        while not self.stop_event.is_set():
+            try:
+                processes = [self.process] + self.process.children(recursive=True)
+                total_cpu = 0.0
+                total_memory = 0
+                for proc in processes:
+                    try:
+                        total_cpu += proc.cpu_percent(interval=None)
+                        total_memory += proc.memory_info().rss
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        continue
+                # Normalize to total machine capacity (0-100%).
+                normalized_cpu = min(total_cpu / cpu_count, 100.0)
+                self.peak_cpu_percent = max(self.peak_cpu_percent, normalized_cpu)
+                self.peak_memory_mb = max(
+                    self.peak_memory_mb, total_memory / (1024 * 1024)
+                )
+                self.samples += 1
+            except (psutil.Error, OSError):
+                pass
+            self.stop_event.wait(self.interval)
+
+    def start(self):
+        try:
+            self.process.cpu_percent(interval=None)
+            self.thread = threading.Thread(target=self._sample_loop, daemon=True)
+            self.thread.start()
+        except psutil.Error:
+            self.thread = None
+
+    def stop(self):
+        self.stop_event.set()
+        if self.thread:
+            self.thread.join(timeout=2)
+        return {
+            "peak_cpu_percent": round(self.peak_cpu_percent, 1),
+            "peak_memory_mb": round(self.peak_memory_mb, 1),
+            "samples": self.samples,
+            "cpu_measurement": "Peak sampled CPU usage normalized to total logical CPU capacity",
+            "memory_measurement": "Peak RSS of Flask process plus active child processes"
+        }
+
+
+def run_with_resource_monitor(function):
+    monitor = ResourceMonitor()
+    monitor.start()
+    try:
+        result = function()
+    finally:
+        resources = monitor.stop()
+    result["resources"] = resources
+    return result
+
 
 @app.route("/")
 def home():
+    return send_from_directory("../frontend", "index.html")
 
-    return send_from_directory(
-        app.static_folder,
-        "index.html"
-    )
-
-
-# ==================================
-# API 1: HEALTH CHECK
-# ==================================
 
 @app.route("/api/health", methods=["GET"])
 def health():
+    return jsonify({"status": "success", "message": "ParallelLab backend is running"})
 
-    return jsonify({
-        "status": "success",
-        "message": "ParallelLab backend is running"
-    })
-
-
-# ==================================
-# API 2: SYSTEM INFORMATION
-# ==================================
 
 @app.route("/api/system-info", methods=["GET"])
 def system_info():
-
     return jsonify({
         "platform": platform.system(),
         "processor": platform.processor() or "Unknown",
         "cpu_cores": os.cpu_count() or 1,
-        "python_version": platform.python_version()
+        "max_workers": MAX_WORKERS,
+        "python_version": sys.version.split()[0],
+        "total_memory_mb": round(psutil.virtual_memory().total / (1024 * 1024), 1)
     })
 
 
-# ==================================
-# API 3: GENERATE DATASET
-# ==================================
-
 @app.route("/api/dataset", methods=["POST"])
 def create_dataset():
-
     global DATASET, SEARCH_TARGET
-
+    body = request.get_json(silent=True) or {}
     try:
-
-        body = request.get_json(silent=True) or {}
-
-        size = int(body.get("size", 500_000))
-
-        if not 1 <= size <= MAX_DATASET_SIZE:
-
-            return jsonify({
-                "status": "error",
-                "message": "Dataset size must be between 1 and 1,000,000"
-            }), 400
-
+        size = int(body.get("size", 500000))
         seed = int(body.get("seed", 42))
-
-        if not 0 <= seed <= 2**32 - 1:
-
-            return jsonify({
-                "status": "error",
-                "message": "Seed must be between 0 and 4294967295"
-            }), 400
-
+        if size < 1 or size > MAX_DATASET_SIZE:
+            return error_response(
+                f"Dataset size must be between 1 and {MAX_DATASET_SIZE:,}."
+            )
+        if seed < 0 or seed > 4294967295:
+            return error_response("Seed must be between 0 and 4294967295.")
         data, target = generate_dataset(size, seed)
-
         with DATASET_LOCK:
-
             DATASET = data
             SEARCH_TARGET = target
-
         return jsonify({
             "status": "success",
-            "message": "Dataset generated successfully",
+            "message": "Dataset generated successfully.",
             "dataset_size": len(data),
             "target": target,
             "target_occurrences": data.count(target),
             "preview": get_dataset_preview(data),
             "minimum": min(data),
-            "maximum": max(data)
+            "maximum": max(data),
+            "max_dataset_size": MAX_DATASET_SIZE
         })
+    except (TypeError, ValueError) as error:
+        return error_response(str(error))
 
-    except (TypeError, ValueError):
-
-        return jsonify({
-            "status": "error",
-            "message": "Invalid dataset size or seed"
-        }), 400
-
-
-
-# ---------------- PERFORMANCE METRICS ----------------
-
-def calculate_metrics(sequential_time, parallel_time, workers):
-
-    speedup = (
-        sequential_time / parallel_time
-        if parallel_time > 0 else 0
-    )
-
-    efficiency = (
-        speedup / workers * 100
-        if workers > 0 else 0
-    )
-
-    return {
-        "sequential_time_ms": round(sequential_time * 1000, 3),
-        "parallel_time_ms": round(parallel_time * 1000, 3),
-        "speedup": round(speedup, 3),
-        "efficiency_percent": round(efficiency, 2)
-    }
-
-
-# ---------------- SORT API ----------------
 
 @app.route("/api/sort", methods=["POST"])
-def run_sort():
-
+def run_sorting():
+    body = request.get_json(silent=True) or {}
+    data = get_dataset_copy()
+    if data is None:
+        return error_response("Please generate a dataset before sorting.")
     try:
-        body = request.get_json(silent=True) or {}
-
-        workers = int(body.get("workers", 4))
-        max_workers = min(os.cpu_count() or 1, 8)
-
-        if not 1 <= workers <= max_workers:
-            return jsonify({
-                "status": "error",
-                "message": f"Workers must be between 1 and {max_workers}"
-            }), 400
-
-        with DATASET_LOCK:
-            data = DATASET
-
-        if not data:
-            return jsonify({
-                "status": "error",
-                "message": "Generate a dataset first"
-            }), 400
-
-        # Sequential sorting
-        sequential_result, sequential_time = sequential_sort(data)
-
-        # Actual multiprocessing sorting
-        parallel_result, parallel_time = parallel_sort(data, workers)
-
-        metrics = calculate_metrics(
-            sequential_time,
-            parallel_time,
-            workers
+        workers = validate_workers(body.get("workers", 4))
+        repetitions = validate_repetitions(body.get("repetitions", DEFAULT_REPETITIONS))
+        result = run_with_resource_monitor(
+            lambda: benchmark_sort(data, workers, repetitions)
         )
+        result["status"] = "success"
+        return jsonify(result)
+    except (TypeError, ValueError) as error:
+        return error_response(str(error))
 
-        return jsonify({
-            "status": "success",
-            "algorithm": "Parallel Sorting",
-            "workers": workers,
-            "dataset_size": len(data),
-            "correct": sequential_result == parallel_result,
-            "metrics": metrics,
-            "preview_first_20": parallel_result[:20],
-            "preview_last_20": parallel_result[-20:]
-        })
-
-    except (TypeError, ValueError):
-        return jsonify({
-            "status": "error",
-            "message": "Invalid worker count"
-        }), 400
-
-    except Exception as error:
-        return jsonify({
-            "status": "error",
-            "message": str(error)
-        }), 500
-
-
-# ---------------- SEARCH API ----------------
 
 @app.route("/api/search", methods=["POST"])
-def run_search():
-
+def run_searching():
+    body = request.get_json(silent=True) or {}
+    data = get_dataset_copy()
+    if data is None:
+        return error_response("Please generate a dataset before searching.")
     try:
-        body = request.get_json(silent=True) or {}
-
-        workers = int(body.get("workers", 4))
-        max_workers = min(os.cpu_count() or 1, 8)
-
-        if not 1 <= workers <= max_workers:
-            return jsonify({
-                "status": "error",
-                "message": f"Workers must be between 1 and {max_workers}"
-            }), 400
-
-        with DATASET_LOCK:
-            data = DATASET
-            default_target = SEARCH_TARGET
-
-        if not data:
-            return jsonify({
-                "status": "error",
-                "message": "Generate a dataset first"
-            }), 400
-
-        target = int(body.get("target", default_target))
-
-        # Sequential searching
-        sequential_positions, sequential_time = sequential_search(
-            data, target
+        workers = validate_workers(body.get("workers", 4))
+        repetitions = validate_repetitions(body.get("repetitions", DEFAULT_REPETITIONS))
+        method = str(body.get("method", "linear")).lower()
+        if method not in ("linear", "binary"):
+            return error_response("Search method must be linear or binary.")
+        target = int(body.get("target", SEARCH_TARGET))
+        result = run_with_resource_monitor(
+            lambda: benchmark_search(data, target, workers, method, repetitions)
         )
+        result["status"] = "success"
+        return jsonify(result)
+    except (TypeError, ValueError) as error:
+        return error_response(str(error))
 
-        # Actual multiprocessing searching
-        parallel_positions, parallel_time = parallel_search(
-            data, target, workers
-        )
-
-        metrics = calculate_metrics(
-            sequential_time,
-            parallel_time,
-            workers
-        )
-
-        return jsonify({
-            "status": "success",
-            "algorithm": "Parallel Searching",
-            "workers": workers,
-            "dataset_size": len(data),
-            "target": target,
-            "occurrences": len(parallel_positions),
-            "correct": sequential_positions == parallel_positions,
-            "metrics": metrics,
-            "first_20_positions": parallel_positions[:20]
-        })
-
-    except (TypeError, ValueError):
-        return jsonify({
-            "status": "error",
-            "message": "Invalid worker count or search target"
-        }), 400
-
-    except Exception as error:
-        return jsonify({
-            "status": "error",
-            "message": str(error)
-        }), 500
-
-
-# ==================================
-# START SERVER
-# ==================================
 
 if __name__ == "__main__":
     print("\n================================")
-    print("       PARALLELLAB SERVER")
+    print("         PARALLELLAB")
     print("================================")
     print("Starting Flask backend...")
-
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=True,
-        use_reloader=False
-    )
+    print(f"Logical CPU cores: {os.cpu_count()}")
+    print(f"Maximum workers: {MAX_WORKERS}")
+    print(f"Maximum dataset: {MAX_DATASET_SIZE:,}")
+    app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False)
