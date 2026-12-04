@@ -1679,3 +1679,11 @@ footer span {
         padding: 20px 14px;
     }
 }
+
+/* PERSISTENT RESULTS HISTORY */
+.history-panel{margin-top:24px}.history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:4px 0 14px;color:#9aa9c2;font-size:13px}
+.history-table-wrap{width:100%;overflow-x:auto;border:1px solid #293650;border-radius:12px}.history-table{width:100%;min-width:1450px;border-collapse:collapse;font-size:12px;white-space:nowrap}
+.history-table th,.history-table td{padding:12px 11px;border-bottom:1px solid #293650;text-align:left}.history-table th{position:sticky;top:0;background:#111d33;color:#aab7cc;font-weight:600}
+.history-table td{color:#e7edf7}.history-table tbody tr:hover{background:rgba(96,165,250,.06)}.history-table tbody tr:last-child td{border-bottom:0}
+.history-pass{color:#4ade80!important;font-weight:700}.history-fail{color:#fb7185!important;font-weight:700}
+@media(max-width:700px){.history-toolbar{align-items:flex-start;flex-direction:column}}

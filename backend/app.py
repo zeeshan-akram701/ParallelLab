@@ -13,16 +13,20 @@ from algorithms import (
     benchmark_sort,
     benchmark_search
 )
+from history_store import initialize_db, save_benchmark, get_recent_history, export_history_csv
 
 app = Flask(__name__, static_folder="../frontend", static_url_path="/static")
 
 DATASET = []
 SEARCH_TARGET = -1
+DATASET_SEED = 42
 DATASET_LOCK = threading.Lock()
 
 MAX_DATASET_SIZE = 2_000_000
 MAX_WORKERS = min(os.cpu_count() or 1, 8)
 DEFAULT_REPETITIONS = 3
+
+initialize_db()  # Persistent SQLite history database
 
 
 def error_response(message, status_code=400):
@@ -145,7 +149,7 @@ def system_info():
 
 @app.route("/api/dataset", methods=["POST"])
 def create_dataset():
-    global DATASET, SEARCH_TARGET
+    global DATASET, SEARCH_TARGET, DATASET_SEED
     body = request.get_json(silent=True) or {}
     try:
         size = int(body.get("size", 500000))
@@ -160,11 +164,13 @@ def create_dataset():
         with DATASET_LOCK:
             DATASET = data
             SEARCH_TARGET = target
+            DATASET_SEED = seed
         return jsonify({
             "status": "success",
             "message": "Dataset generated successfully.",
             "dataset_size": len(data),
             "target": target,
+            "seed": seed,
             "target_occurrences": data.count(target),
             "preview": get_dataset_preview(data),
             "minimum": min(data),
@@ -187,6 +193,12 @@ def run_sorting():
         result = run_with_resource_monitor(
             lambda: benchmark_sort(data, workers, repetitions)
         )
+        with DATASET_LOCK:
+            dataset_seed = DATASET_SEED
+        result["seed"] = dataset_seed
+        saved = save_benchmark("sorting", result, dataset_seed)
+        result["history_id"] = saved["id"]
+        result["created_at"] = saved["created_at"]
         result["status"] = "success"
         return jsonify(result)
     except (TypeError, ValueError) as error:
@@ -209,10 +221,36 @@ def run_searching():
         result = run_with_resource_monitor(
             lambda: benchmark_search(data, target, workers, method, repetitions)
         )
+        with DATASET_LOCK:
+            dataset_seed = DATASET_SEED
+        result["seed"] = dataset_seed
+        result["method"] = method
+        saved = save_benchmark("searching", result, dataset_seed)
+        result["history_id"] = saved["id"]
+        result["created_at"] = saved["created_at"]
         result["status"] = "success"
         return jsonify(result)
     except (TypeError, ValueError) as error:
         return error_response(str(error))
+
+
+@app.route("/api/history/<category>", methods=["GET"])
+def benchmark_history(category):
+    if category not in ("sorting", "searching"):
+        return error_response("History category must be sorting or searching.")
+    return jsonify({"status":"success","category":category,"limit":10,
+                    "results":get_recent_history(category,limit=10)})
+
+@app.route("/api/history/<category>/csv", methods=["GET"])
+def download_history_csv(category):
+    from flask import Response
+    if category not in ("sorting", "searching"):
+        return error_response("History category must be sorting or searching.")
+    csv_bytes,count=export_history_csv(category)
+    filename=f"parallellab_{category}_history.csv"
+    return Response(csv_bytes,mimetype="text/csv; charset=utf-8",headers={
+        "Content-Disposition":f'attachment; filename="{filename}"',
+        "X-Exported-Records":str(count)})
 
 
 if __name__ == "__main__":

@@ -52,6 +52,8 @@
         <a href="#optimization" class="nav-link">
             ⚖ Optimization
         </a>
+        <a href="#sorting-history" class="nav-link">↕ Sorting History</a>
+        <a href="#searching-history" class="nav-link">⌕ Searching History</a>
 
         <div class="sidebar-bottom">
 
@@ -734,6 +736,35 @@
                 <span id="export-status">Run sorting or searching to enable export.</span>
             </div>
 
+        </section>
+
+
+        <!-- SORTING RESULTS HISTORY -->
+        <section class="panel history-panel" id="sorting-history">
+            <div class="section-heading"><div><p class="eyebrow">BENCHMARK ARCHIVE</p>
+                <h2>Sorting Results History</h2><p>Latest 10 saved Merge Sort experiments. Older runs remain stored in the database.</p></div>
+                <span class="section-tag">SORTING</span></div>
+            <div class="history-toolbar"><span id="sorting-history-note">Loading saved sorting experiments...</span>
+                <button class="secondary-btn" id="export-sorting-history">Download Sorting CSV</button></div>
+            <div class="history-table-wrap"><table class="history-table"><thead><tr>
+                <th>Date &amp; Time</th><th>Dataset</th><th>Seed</th><th>Workers</th><th>Runs</th>
+                <th>Sequential (ms)</th><th>Parallel (ms)</th><th>Speedup</th><th>Efficiency</th>
+                <th>Load Balance</th><th>Overhead (ms)</th><th>Merge (ms)</th><th>CPU</th><th>Memory (MB)</th><th>Correct</th>
+                </tr></thead><tbody id="sorting-history-body"><tr><td colspan="15" class="empty-table">No saved sorting experiments yet.</td></tr></tbody></table></div>
+        </section>
+
+        <!-- SEARCHING RESULTS HISTORY -->
+        <section class="panel history-panel" id="searching-history">
+            <div class="section-heading"><div><p class="eyebrow">BENCHMARK ARCHIVE</p>
+                <h2>Searching Results History</h2><p>Latest 10 saved Linear Search and Binary Search experiments. Older runs remain stored in the database.</p></div>
+                <span class="section-tag">SEARCHING</span></div>
+            <div class="history-toolbar"><span id="searching-history-note">Loading saved searching experiments...</span>
+                <button class="secondary-btn" id="export-searching-history">Download Searching CSV</button></div>
+            <div class="history-table-wrap"><table class="history-table"><thead><tr>
+                <th>Date &amp; Time</th><th>Algorithm</th><th>Dataset</th><th>Seed</th><th>Workers</th><th>Runs</th>
+                <th>Target</th><th>Occurrences</th><th>Sequential (ms)</th><th>Parallel (ms)</th><th>Speedup</th>
+                <th>Efficiency</th><th>Load Balance</th><th>Overhead (ms)</th><th>CPU</th><th>Memory (MB)</th><th>Correct</th>
+                </tr></thead><tbody id="searching-history-body"><tr><td colspan="17" class="empty-table">No saved searching experiments yet.</td></tr></tbody></table></div>
         </section>
 
         <!-- ================= RESULTS ================= -->

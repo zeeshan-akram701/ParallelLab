@@ -499,6 +499,7 @@ sortBtn.addEventListener("click", async () => {
             result.metrics,
             result
         );
+        refreshBenchmarkHistory();
 
         // Display sorting output
 
@@ -611,6 +612,7 @@ searchBtn.addEventListener("click", async () => {
             result.metrics,
             result
         );
+        refreshBenchmarkHistory();
 
         // Display searching results
 
@@ -883,6 +885,45 @@ if (exportButton) {
     exportButton.addEventListener("click", exportBenchmarkCSV);
 }
 
+
+// ---------------- PERSISTENT BENCHMARK HISTORY ----------------
+function historyNumber(value,digits=2){
+    if(value===null||value===undefined||value==="") return "--";
+    const n=Number(value); return Number.isFinite(n)?n.toFixed(digits):"--";
+}
+function historyDate(value){if(!value)return "--";const d=new Date(value);return Number.isNaN(d.getTime())?value:d.toLocaleString();}
+function appendHistoryRow(tbody,values,correct){
+    const row=document.createElement("tr");
+    values.forEach(value=>{const cell=document.createElement("td");cell.textContent=value===null||value===undefined?"--":String(value);row.appendChild(cell);});
+    const status=document.createElement("td");status.textContent=correct?"Passed":"Failed";status.className=correct?"history-pass":"history-fail";row.appendChild(status);tbody.appendChild(row);
+}
+function renderSortingHistory(records){
+    const body=document.getElementById("sorting-history-body");body.replaceChildren();
+    if(!records.length){body.innerHTML='<tr><td colspan="15" class="empty-table">No saved sorting experiments yet. Run Merge Sort to create your first record.</td></tr>';}
+    else records.forEach(r=>appendHistoryRow(body,[historyDate(r.created_at),Number(r.dataset_size).toLocaleString(),r.seed,r.workers,r.repetitions,
+      historyNumber(r.sequential_time_ms,3),historyNumber(r.parallel_time_ms,3),historyNumber(r.speedup,3)+"x",historyNumber(r.efficiency_percent)+"%",
+      historyNumber(r.load_balance_percent)+"%",historyNumber(r.coordination_overhead_ms,3),historyNumber(r.merge_time_ms,3),
+      historyNumber(r.cpu_utilization_percent)+"%",historyNumber(r.memory_usage_mb,1)],Boolean(r.correct)));
+    document.getElementById("sorting-history-note").textContent=`Showing ${records.length} most recent saved sorting run(s).`;
+}
+function renderSearchingHistory(records){
+    const body=document.getElementById("searching-history-body");body.replaceChildren();
+    if(!records.length){body.innerHTML='<tr><td colspan="17" class="empty-table">No saved searching experiments yet. Run Linear or Binary Search to create your first record.</td></tr>';}
+    else records.forEach(r=>appendHistoryRow(body,[historyDate(r.created_at),r.algorithm,Number(r.dataset_size).toLocaleString(),r.seed,r.workers,r.repetitions,r.target,
+      Number(r.occurrences||0).toLocaleString(),historyNumber(r.sequential_time_ms,3),historyNumber(r.parallel_time_ms,3),historyNumber(r.speedup,3)+"x",
+      historyNumber(r.efficiency_percent)+"%",historyNumber(r.load_balance_percent)+"%",historyNumber(r.coordination_overhead_ms,3),
+      historyNumber(r.cpu_utilization_percent)+"%",historyNumber(r.memory_usage_mb,1)],Boolean(r.correct)));
+    document.getElementById("searching-history-note").textContent=`Showing ${records.length} most recent saved searching run(s).`;
+}
+async function refreshBenchmarkHistory(){
+    try{const [sorting,searching]=await Promise.all([apiRequest("/api/history/sorting"),apiRequest("/api/history/searching")]);
+      renderSortingHistory(sorting.results||[]);renderSearchingHistory(searching.results||[]);
+    }catch(error){document.getElementById("sorting-history-note").textContent="Could not load sorting history: "+error.message;
+      document.getElementById("searching-history-note").textContent="Could not load searching history: "+error.message;}
+}
+document.getElementById("export-sorting-history").addEventListener("click",()=>{window.location.href="/api/history/sorting/csv";});
+document.getElementById("export-searching-history").addEventListener("click",()=>{window.location.href="/api/history/searching/csv";});
+
 // ---------------- NAVIGATION ACTIVE STATE ----------------
 
 const navigationLinks = document.querySelectorAll(".nav-link");
@@ -906,3 +947,5 @@ navigationLinks.forEach(link => {
 loadSystemInfo();
 
 checkServer();
+
+refreshBenchmarkHistory();
